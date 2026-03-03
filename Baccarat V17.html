@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Baccarat Pro - 旗舰版预测路单 V17 (修正版)</title>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --panel-bg: #111;
+            --grid-color: #eee;
+            --banker-red: #b22222;
+            --player-blue: #2a52be;
+            --tie-green: #228b22;
+            --gold: #d4af37;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: #fff;
+            font-family: "Microsoft YaHei", sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-bottom: 50px;
+        }
+
+        .header {
+            width: 100%;
+            padding: 20px;
+            text-align: center;
+            font-size: 24px;
+            color: var(--gold);
+            font-weight: bold;
+            border-bottom: 1px solid #333;
+        }
+
+        .main-container {
+            display: flex;
+            gap: 10px;
+            padding: 20px;
+        }
+
+        canvas {
+            background-color: #fff;
+            border: 1px solid #333;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        #beadRoad { background-color: #111; }
+
+        .derived-container {
+            display: flex;
+            gap: 10px;
+            margin-top: 5px;
+        }
+
+        .derived-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .derived-label {
+            color: var(--gold);
+            font-size: 13px;
+            margin-bottom: 8px;
+            font-weight: bold;
+            background: #222;
+            padding: 3px 15px;
+            border-radius: 10px;
+        }
+
+        .controls {
+            width: 1300px;
+            background-color: var(--panel-bg);
+            margin-top: 20px;
+            padding: 25px;
+            display: flex;
+            align-items: center;
+            border-radius: 12px;
+            border: 1px solid #333;
+        }
+
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-right: 60px;
+        }
+
+        button {
+            padding: 12px 30px;
+            cursor: pointer;
+            border: none;
+            font-weight: bold;
+            border-radius: 6px;
+            transition: 0.2s;
+        }
+
+        #dealBtn { background-color: var(--gold); color: #000; font-size: 18px; }
+        #dealBtn:hover { background-color: #f0c644; }
+        #resetBtn { background-color: #444; color: #fff; }
+
+        .ask-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            flex-grow: 1;
+        }
+
+        .ask-row {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .ask-title {
+            width: 180px;
+            text-align: right;
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        .ask-banker { color: var(--banker-red); }
+        .ask-player { color: var(--player-blue); }
+
+        .ask-canvas-box {
+            display: flex;
+            gap: 15px;
+        }
+
+        .ask-canvas {
+            background-color: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">Baccarat Pro - 旗舰版预测路单 V17</div>
+
+<div class="main-container">
+    <canvas id="beadRoad" width="355" height="210"></canvas>
+    <canvas id="bigRoad" width="920" height="210"></canvas>
+</div>
+
+<div class="derived-container">
+    <div class="derived-box">
+        <div class="derived-label">大眼仔路 (BIG EYE)</div>
+        <canvas id="bigEyeRoad" width="435" height="150"></canvas>
+    </div>
+    <div class="derived-box">
+        <div class="derived-label">小路 (SMALL)</div>
+        <canvas id="smallRoad" width="435" height="150"></canvas>
+    </div>
+    <div class="derived-box">
+        <div class="derived-label">甲由路 (COCKROACH)</div>
+        <canvas id="cockroachRoad" width="435" height="150"></canvas>
+    </div>
+</div>
+
+<div class="controls">
+    <div class="btn-group">
+        <button id="dealBtn" onclick="deal()">开牌 DEAL</button>
+        <button id="resetBtn" onclick="reset()">重置 RESET</button>
+    </div>
+
+    <div class="ask-container">
+        <div class="ask-row">
+            <div class="ask-title ask-banker">庄问路 Banker Ask</div>
+            <div class="ask-canvas-box">
+                <canvas id="bAsk1" class="ask-canvas" width="40" height="40"></canvas>
+                <canvas id="bAsk2" class="ask-canvas" width="40" height="40"></canvas>
+                <canvas id="bAsk3" class="ask-canvas" width="40" height="40"></canvas>
+            </div>
+        </div>
+        <div class="ask-row">
+            <div class="ask-title ask-player">闲问路 Player Ask</div>
+            <div class="ask-canvas-box">
+                <canvas id="pAsk1" class="ask-canvas" width="40" height="40"></canvas>
+                <canvas id="pAsk2" class="ask-canvas" width="40" height="40"></canvas>
+                <canvas id="pAsk3" class="ask-canvas" width="40" height="40"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+<script>
+    let history = [];
+    let bigRoadCols = []; 
+    let bigRoadDict = {}; 
+    let lastPos = {r: -1, c: 0, winner: null};
+    let bigOffset = 0;
+
+    const derivedConfig = {
+        bigEye: { gap: 1, data: {}, lastPos: {r:-1, c:0}, lastColor: null, offset: 0, canvasId: 'bigEyeRoad' },
+        small: { gap: 2, data: {}, lastPos: {r:-1, c:0}, lastColor: null, offset: 0, canvasId: 'smallRoad' },
+        cockroach: { gap: 3, data: {}, lastPos: {r:-1, c:0}, lastColor: null, offset: 0, canvasId: 'cockroachRoad' }
+    };
+
+    function getDerivedColor(cols, gap) {
+        if (cols.length <= gap) return null;
+        let lastCol = cols[cols.length - 1];
+        let currRow = lastCol.length;
+
+        if (currRow === 1) {
+            if (cols.length <= gap + 1) return null;
+            return (cols[cols.length-2].length === cols[cols.length-gap-2].length) ? "red" : "blue";
+        } else {
+            let targetColIdx = cols.length - (gap + 1);
+            let refCol = cols[targetColIdx];
+            if (!refCol) return "red"; 
+            if (refCol.length >= currRow) return "red";
+            if (refCol.length === currRow - 1) return "blue";
+            return "red";
+        }
+    }
+
+    function drawShape(ctx, type, x, y, colorStr, size = 10) {
+        if (!colorStr) return;
+        const color = colorStr === "red" ? "#b22222" : "#2a52be";
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = size > 10 ? 3 : 2;
+        
+        if (type === "bigEye" || type === "big") {
+            ctx.arc(x, y, size * 0.7, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (type === "small") {
+            ctx.fillStyle = color;
+            ctx.arc(x, y, size * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (type === "cockroach") {
+            ctx.moveTo(x - size*0.6, y + size*0.6);
+            ctx.lineTo(x + size*0.6, y - size*0.6);
+            ctx.stroke();
+        }
+    }
+
+    function deal() {
+        const results = ['B', 'P', 'T'];
+        const res = results[Math.floor(Math.random() * results.length)];
+        history.push(res);
+
+        if (res === 'T') {
+            let key = `${lastPos.r},${lastPos.c}`;
+            if (bigRoadDict[key]) {
+                bigRoadDict[key].ties++;
+            } else {
+                if (!bigRoadDict["0,0"]) {
+                    bigRoadDict["0,0"] = { val: 'T', ties: 1 };
+                    lastPos.r = 0; lastPos.c = 0;
+                } else {
+                    bigRoadDict["0,0"].ties++;
+                }
+            }
+        } else {
+            if (bigRoadCols.length === 0 || res !== lastPos.winner) {
+                bigRoadCols.push([res]);
+            } else {
+                bigRoadCols[bigRoadCols.length - 1].push(res);
+            }
+
+            let pos = getBigPos(res);
+            let key = `${pos.r},${pos.c}`;
+            let existingTies = (bigRoadDict[key] && bigRoadDict[key].val === 'T') ? bigRoadDict[key].ties : 0;
+            
+            bigRoadDict[key] = { val: res, ties: existingTies };
+            lastPos.r = pos.r; lastPos.c = pos.c; lastPos.winner = res;
+
+            if (pos.c >= 34 + bigOffset) bigOffset = pos.c - 34 + 1;
+
+            Object.keys(derivedConfig).forEach(key => {
+                let color = getDerivedColor(bigRoadCols, derivedConfig[key].gap);
+                if (color) applyDerivedData(key, color);
+            });
+        }
+        renderAll();
+    }
+
+    function getBigPos(res) {
+        if (lastPos.winner === null || lastPos.winner === 'T') return {r:0, c:0};
+        if (res === lastPos.winner) {
+            let r = lastPos.r + 1, c = lastPos.c;
+            if (r >= 6 || bigRoadDict[`${r},${c}`]) return { r: lastPos.r, c: lastPos.c + 1 };
+            return { r, c };
+        } else {
+            let c = lastPos.c + 1;
+            while (bigRoadDict[`0,${c}`]) c++;
+            return { r: 0, c };
+        }
+    }
+
+    function applyDerivedData(roadKey, color) {
+        let cfg = derivedConfig[roadKey];
+        let nr, nc;
+        if (cfg.lastColor === null) {
+            nr = 0; nc = 0;
+        } else if (color === cfg.lastColor) {
+            nr = cfg.lastPos.r + 1; nc = cfg.lastPos.c;
+            if (nr >= 6 || cfg.data[`${nr},${nc}`]) { nr = cfg.lastPos.r; nc = cfg.lastPos.c + 1; }
+        } else {
+            nr = 0; nc = cfg.lastPos.c + 1;
+            while (cfg.data[`${nr},${nc}`]) nc++;
+        }
+        cfg.data[`${nr},${nc}`] = color;
+        cfg.lastPos = {r: nr, c: nc};
+        cfg.lastColor = color;
+        if (nc >= 28 + cfg.offset) cfg.offset = nc - 28 + 1;
+    }
+
+    function renderAll() {
+        const bigCtx = document.getElementById('bigRoad').getContext('2d');
+        bigCtx.clearRect(0,0,920,210);
+        drawGrid(bigCtx, 920, 210, 26);
+        Object.keys(bigRoadDict).forEach(key => {
+            let [r, c] = key.split(',').map(Number);
+            let relC = c - bigOffset;
+            if (relC >= 0 && relC < 36) {
+                let x = relC * 26 + 13, y = r * 26 + 13, data = bigRoadDict[key];
+                if (data.val !== 'T') drawShape(bigCtx, "big", x, y, data.val === 'B' ? 'red' : 'blue', 11);
+                if (data.ties > 0) {
+                    bigCtx.strokeStyle = "#228b22"; bigCtx.lineWidth = 3;
+                    bigCtx.beginPath(); bigCtx.moveTo(x-9, y+9); bigCtx.lineTo(x+9, y-9); bigCtx.stroke();
+                    if (data.ties > 1) {
+                        bigCtx.fillStyle = "#006400"; bigCtx.font = "bold 11px Arial";
+                        bigCtx.fillText(data.ties, x-3, y+4);
+                    }
+                }
+            }
+        });
+
+        Object.keys(derivedConfig).forEach(key => {
+            let cfg = derivedConfig[key];
+            let ctx = document.getElementById(cfg.canvasId).getContext('2d');
+            ctx.clearRect(0,0,435,150);
+            drawGrid(ctx, 435, 150, 15);
+            Object.keys(cfg.data).forEach(posKey => {
+                let [r, c] = posKey.split(',').map(Number);
+                let relC = c - cfg.offset;
+                if (relC >= 0 && relC < 30) drawShape(ctx, key, relC*15+7.5, r*15+7.5, cfg.data[posKey], 7);
+            });
+        });
+
+        const beadCtx = document.getElementById('beadRoad').getContext('2d');
+        beadCtx.clearRect(0,0,355,210);
+        let beadOffset = Math.max(0, Math.floor((history.length-1)/6) - 10);
+        history.forEach((val, i) => {
+            let r = i % 6, c = Math.floor(i / 6) - beadOffset;
+            if (c >= 0 && c < 11) {
+                let x = c*32+21, y = r*32+21;
+                beadCtx.fillStyle = val === 'B' ? '#b22222' : (val === 'P' ? '#2a52be' : '#228b22');
+                beadCtx.beginPath(); beadCtx.arc(x, y, 13, 0, Math.PI*2); beadCtx.fill();
+                beadCtx.fillStyle = "#fff"; beadCtx.font = "bold 13px Arial"; beadCtx.fillText(val, x-5, y+5);
+            }
+        });
+
+        updateAsk();
+    }
+
+    function drawGrid(ctx, w, h, step) {
+        ctx.strokeStyle = "#ddd";
+        ctx.lineWidth = 0.5;
+        for (let x = 0; x <= w; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 0; y <= h; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    }
+
+    function updateAsk() {
+        const keys = ["bigEye", "small", "cockroach"];
+        const bAsks = ["bAsk1", "bAsk2", "bAsk3"];
+        const pAsks = ["pAsk1", "pAsk2", "pAsk3"];
+
+        // 清除问路画布
+        [...bAsks, ...pAsks].forEach(id => {
+            const ctx = document.getElementById(id).getContext('2d');
+            ctx.clearRect(0, 0, 40, 40);
+        });
+
+        if (bigRoadCols.length === 0) return;
+
+        // 模拟庄
+        let sb = JSON.parse(JSON.stringify(bigRoadCols));
+        if (sb[sb.length-1][0] === 'B') sb[sb.length-1].push('B'); else sb.push(['B']);
+        
+        // 模拟闲
+        let sp = JSON.parse(JSON.stringify(bigRoadCols));
+        if (sp[sp.length-1][0] === 'P') sp[sp.length-1].push('P'); else sp.push(['P']);
+
+        keys.forEach((key, i) => {
+            let bc = getDerivedColor(sb, derivedConfig[key].gap);
+            let pc = getDerivedColor(sp, derivedConfig[key].gap);
+            
+            if(bc) drawShape(document.getElementById(bAsks[i]).getContext('2d'), key, 20, 20, bc, 15);
+            if(pc) drawShape(document.getElementById(pAsks[i]).getContext('2d'), key, 20, 20, pc, 15);
+        });
+    }
+
+    function reset() {
+        history = []; bigRoadCols = []; bigRoadDict = {};
+        lastPos = {r: -1, c: 0, winner: null}; bigOffset = 0;
+        Object.keys(derivedConfig).forEach(k => {
+            derivedConfig[k].data = {}; derivedConfig[k].lastPos = {r:-1, c:0};
+            derivedConfig[k].lastColor = null; derivedConfig[k].offset = 0;
+        });
+        renderAll();
+    }
+
+    window.onload = renderAll;
+</script>
+</body>
+</html>
